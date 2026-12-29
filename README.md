@@ -1,0 +1,62 @@
+# LabPrinterWiFi · 实验室打印机助手
+
+**Windows 10 / 11 x64 · HP Color LaserJet Pro MFP M477fdw · V1.5.1 · [AGPL-3.0-only](LICENSE)**
+
+在电脑上选择文件、预览打印效果，或把一叠原稿扫描成一个 PDF。需要管理共享打印机时，还可以查看耗材、检查打印队列和切换打印机连接的 Wi-Fi。
+
+[打印机驱动分享信息](Printer_Driver.txt) · [使用说明](README_ZYY.txt) · [本地 HTML 帮助](LabPrinterWiFi_V1.5.1_Help.html) · [参与开发](CONTRIBUTING.md)
+
+![主窗口的打印机网络、Wi-Fi 列表和连接设置示例](docs/images/full.png)
+
+截图采用模拟网络、示例文件和演示读数。仓库不提供任何实验室的 Wi-Fi 或设备登录信息。
+
+## 日常使用
+
+| 功能 | 操作 |
+| --- | --- |
+| 文件打印 | 选择 PDF、图片、Word、Excel 或 PowerPoint 文件。滚轮连续预览，切换颜色、方向和双面模式，按需保存打印偏好。 |
+| 文件扫描 | 从自动进纸器或玻璃板采集原稿，根据示意图放纸。支持多页合并为本地 PDF。双面扫描取决于设备和驱动。 |
+| 设备状态 | 查看当前 Windows 队列，配置并验证 M477 后查询碳粉、纸盒和告警。 |
+| 网络管理 | 经 Wi-Fi Direct 查询或修改打印机连接的无线网络。提供关联诊断、临时 DHCP 和恢复流程。 |
+
+| 打印预览 | 自动进纸器 | 设备状态 |
+| --- | --- | --- |
+| [![打印预览](docs/images/print.png)](docs/images/print.png) | [![扫描放纸方向](docs/images/adf.png)](docs/images/adf.png) | [![耗材和队列示例](docs/images/status.png)](docs/images/status.png) |
+
+## 从源码运行
+
+在 Windows 中先安装对应的打印或扫描驱动。驱动分享信息见 [Printer_Driver.txt](Printer_Driver.txt)，驱动安装包未包含在本仓库。请核对型号和安装包发布者。Office 转换依赖本机安装并激活的 Microsoft Office 桌面应用。
+
+开发环境需要 x64 Python 和 Tk 9、.NET Framework 4.8 及 Windows 自带的 WinRT 元数据。此版本在 Windows 11、Python 3.15.2 上构建。若从 GitHub 下载 ZIP，请先解压，在项目根目录打开 PowerShell。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install "reportlab>=4.4,<5" "pillow>=12,<13"
+.\.venv\Scripts\python.exe build_print.py
+.\.venv\Scripts\python.exe HP_Printer_WiFi_V1_5_1.py
+```
+
+**生成单文件 EXE**，双击 [Build_EXE.bat](Build_EXE.bat)。脚本会建立独立构建环境、安装依赖并生成 `dist\LabPrinterWiFi_ZYY_V1.5.1.exe`。按 F1 查看本地帮助。项目只发布源码，Windows 驱动、Office 及其他第三方组件按各自条款使用。
+
+## 首次配置
+
+仅使用 Windows 文件打印和扫描时可以跳过直连配置。打印前请核对选中的队列，扫描前请确认 Windows 已识别扫描仪。
+
+1. 需要网络管理或耗材查询时，打开 **连接设置 → 配置打印机**，参照[配置窗口](docs/images/setup.png)填写信息。
+2. 从打印机网络配置页核对 Wi-Fi Direct 名称、直连接口的 MAC 地址及直连 IPv4 地址。填写 Windows 本机打印队列的完整名称，并输入打印机的直连密码。
+3. 点击 **保存并启用**，再点击 **仅查询状态**。设备的直连名称和 MAC 地址均须匹配。其他机型的管理接口、驱动及放纸方向可能不同。
+4. 切换打印机 Wi-Fi 前确认没有人在打印。目标网络密码与直连密码用途不同，只有目标网络密码才填在主窗口右侧。
+
+**网络和数据** · 仅在可信、已获授权的网络中操作。打印机管理接口使用 HTTP。单无线网卡可能短暂断网。临时 DHCP 可能请求管理员权限，恢复失败时请保留恢复记录并核对原配置。
+
+- 当前用户的设备参数、打印和扫描偏好位于 `%LOCALAPPDATA%\LabPrinterWiFi_OSS\`。直连密码保存在 Windows 凭据管理器中，自动直连可创建当前用户的 WLAN 配置。
+- 更新设备信息时请重新输入密码。更换设备后，可在 Windows 凭据管理器中清理不再使用的 `LabPrinterWiFi-OSS/Direct/` 记录，并按需管理旧 WLAN 配置。
+- 不要在 Issue、提交或截图中附上实际文档、网络名称、MAC 地址、口令、原始日志或用户配置文件。
+
+## 许可与衍生开发
+
+Copyright © 2026 ZYY。项目源码采用 [GNU AGPL 第 3 版](LICENSE)（`AGPL-3.0-only`）。本软件不提供担保。
+
+可以修改、再分发或商用。分发基于本项目且受本协议覆盖的衍生作品时，须依协议保留相关声明，对整体采用相同许可，并按协议向接收者提供对应源码，包括所需构建脚本。若修改版支持通过网络与用户远程交互，还须按照第 13 条向这些用户显著提供免费获取该版本对应源码的途径。仅自行修改使用，无须把代码公开到 GitHub。具体以 [LICENSE](LICENSE) 正文为准。
+
+[驱动分享信息](Printer_Driver.txt)仅用于定位第三方文件，硬件厂商的驱动及商标不在本项目授权范围内。
