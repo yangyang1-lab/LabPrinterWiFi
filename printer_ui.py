@@ -2,24 +2,24 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Desktop presentation for LabPrinterWiFi. No WLAN or credential access."""
 import os
+import threading
 import tkinter as tk
 import tkinter.font as tkfont
 import local_help
+import update_check
 from tkinter import ttk, messagebox
 
 from ui_art import (BG, CARD, INK, MUTED, LINE, BLUE, GREEN, RED, AMBER, HERO,
                     icon, svg, brand, empty_wifi, printer, waves)
 
 
-PROJECT_URL = 'https://github.com/yangyang1-lab/LabPrinterWiFi'
-
-
-def open_project(parent):
+def open_project(parent, *, downloads=False):
     """Open the public repository only on explicit activation."""
+    url = update_check.DOWNLOADS_URL if downloads else update_check.PROJECT_URL
     try:
-        os.startfile(PROJECT_URL)
+        os.startfile(url)
     except OSError:
-        messagebox.showwarning('开源项目', '无法打开默认浏览器，请手动访问以下地址。\n\n' + PROJECT_URL,
+        messagebox.showwarning('开源项目', '无法打开默认浏览器，请手动访问以下地址。\n\n' + url,
                                parent=parent)
 
 
@@ -35,6 +35,61 @@ def auto_scroll(bar):
 
 
 class Dashboard:
+    def start_update_checks(self):
+        # Only called by the interactive entry point, never by offline UI tests.
+        self.update_job = self.root.after(2500, self.check_release)
+
+    def check_release(self):
+        self.update_job = None
+        if self.busy:
+            self.update_job = self.root.after(15000, self.check_release)
+            return
+        try:
+            threading.Thread(target=update_check.worker, args=(self.events, self.version),
+                             daemon=True, name='ReleaseCheck').start()
+        except RuntimeError:
+            self.apply_release(None)
+
+    def apply_release(self, version):
+        if self.update_job:
+            self.root.after_cancel(self.update_job)
+        # Keep a previously verified notification through a transient network failure.
+        if version is not None:
+            self.hide_update_tip()
+            self.new_version = version
+            if version and not self.update_btn.winfo_manager():
+                self.update_btn.pack(side='right', before=self.project_btn)
+            elif not version:
+                self.update_btn.pack_forget()
+        interval = update_check.RETRY_MS if version is None else update_check.CHECK_MS
+        self.update_job = self.root.after(interval, self.check_release)
+
+    def show_update_tip(self, _=None):
+        if not self.new_version or self.update_tip is not None:
+            return
+        tip = self.update_tip = tk.Toplevel(self.root, bg=INK)
+        tip.withdraw()
+        tip.overrideredirect(True)
+        tk.Label(tip, text=f'发现新版本 {self.new_version}，点击查看下载页',
+                 fg=CARD, bg=INK, font=(self.font_family,9),
+                 padx=self.px(10), pady=self.px(6)).pack()
+        tip.update_idletasks()
+        anchor = self.update_btn
+        x = anchor.winfo_rootx() + anchor.winfo_width() - tip.winfo_reqwidth()
+        y = anchor.winfo_rooty() - tip.winfo_reqheight() - self.px(5)
+        tip.geometry(f'{x:+d}{y:+d}')
+        tip.deiconify()
+        tip.lift()
+
+    def hide_update_tip(self, _=None):
+        if self.update_tip is not None:
+            self.update_tip.destroy()
+            self.update_tip = None
+
+    def open_update(self):
+        self.hide_update_tip()
+        open_project(self.root, downloads=True)
+
     def picture(self, name, size=18, color=BLUE, bg=None, gap=0):
         key = (name, size, color, bg, gap)
         if key not in self.images:
@@ -213,6 +268,17 @@ class Dashboard:
         self.project_btn=self.button(footer,'GitHub地址',
                                      lambda:open_project(root),'Link.TButton','expand')
         self.project_btn.pack(side='right')
+        self.update_job = self.update_tip = None
+        self.new_version = ''
+        self.update_dot = svg(root,12,16,'<circle cx="6" cy="8" r="6" fill="#FFE4E6"/>'
+                              '<circle cx="6" cy="8" r="4" fill="#E93247"/>',self.scale)
+        self.update_btn = ttk.Button(footer,style='Link.TButton',cursor='hand2',
+                                     image=self.update_dot, command=self.open_update, takefocus=True)
+        for event in ('<Enter>', '<FocusIn>'):
+            self.update_btn.bind(event,self.show_update_tip)
+        for event in ('<Leave>', '<FocusOut>', '<Unmap>'):
+            self.update_btn.bind(event,self.hide_update_tip)
+        root.bind('<Unmap>', lambda e:self.hide_update_tip() if e.widget is root else None, add='+')
         ttk.Label(footer,textvariable=self.probe_time,style='CardSub.TLabel').pack(side='right',padx=p(14))
         self.result_label.pack(side='left',fill='x',expand=True)
         self.result_label.bind('<Configure>',lambda e:self.result_label.configure(

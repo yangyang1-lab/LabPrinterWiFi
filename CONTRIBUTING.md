@@ -4,7 +4,7 @@
 
 ## 代码结构
 
-- `HP_Printer_WiFi_V1_5_2.py` 是程序入口，负责 Windows WLAN、设备核对和网络恢复。`printer_setup.py` 管理本机设备配置。
+- `HP_Printer_WiFi_V1_5_3.py` 是程序入口，负责 Windows WLAN、设备核对和网络恢复。`printer_setup.py` 管理本机设备配置。
 - `printer_ui.py`、`ui_art.py` 提供主界面和矢量图形。
 - `file_print.py`、`print_ui.py`、`page_preview.py` 和 `PrintWorker.cs` 提供文件转换、预览和打印。
 - `scan_ui.py`、`scan_pdf.py` 和 `ScanWorker.cs` 处理采集、扫描预览和 PDF 输出。
@@ -17,8 +17,8 @@
 ```powershell
 .\.venv\Scripts\python.exe build_print.py
 .\.venv\Scripts\python.exe -m unittest -q
-.\.venv\Scripts\python.exe HP_Printer_WiFi_V1_5_2.py --check-ui
-.\.venv\Scripts\python.exe build_versioned.py HP_Printer_WiFi_V1_5_2.py --check
+.\.venv\Scripts\python.exe HP_Printer_WiFi_V1_5_3.py --check-ui
+.\.venv\Scripts\python.exe build_versioned.py HP_Printer_WiFi_V1_5_3.py --check
 git diff --cached --check
 ```
 

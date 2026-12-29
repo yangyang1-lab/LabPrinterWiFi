@@ -6,7 +6,7 @@ from tkinter import ttk
 import unittest
 from unittest.mock import patch, Mock
 
-import HP_Printer_WiFi_V1_5_2 as app
+import HP_Printer_WiFi_V1_5_3 as app
 
 
 def network(ssid, channel='6'):
@@ -286,10 +286,63 @@ class DesktopTests(unittest.TestCase):
             button.invoke()
             self.assertIn(url,warning.call_args.args[1])
 
+    def test_update_badge_click_and_status(self):
+        import printer_ui
+        view=self.window(scale=1.5,width=880,height=540)
+        self.assertIsNone(view.update_job)
+        self.assertFalse(view.update_btn.winfo_ismapped())
+        with patch.object(printer_ui.os,'startfile') as launch:
+            original=view.result_text.get()
+            view.apply_release('V9.1.2')
+            view.root.update()
+            button=view.update_btn
+            self.assertTrue(button.winfo_ismapped())
+            self.assertGreaterEqual(button.winfo_width(),button.winfo_reqwidth())
+            self.assertGreaterEqual(button.winfo_x(),view.project_btn.winfo_x()+view.project_btn.winfo_width())
+            view.show_update_tip()
+            self.assertIn('V9.1.2',view.update_tip.winfo_children()[0].cget('text'))
+            launch.assert_not_called()
+            button.invoke()
+            self.assertIsNone(view.update_tip)
+            launch.assert_called_once_with('https://github.com/yangyang1-lab/LabPrinterWiFi/releases/latest')
+            view.project_btn.invoke()
+            self.assertEqual(launch.call_args.args[0],'https://github.com/yangyang1-lab/LabPrinterWiFi')
+            view.apply_release(None)
+            self.assertTrue(button.winfo_manager())
+            view.apply_release('')
+            view.root.update()
+            self.assertFalse(button.winfo_ismapped())
+            self.assertEqual(view.result_text.get(),original)
+
+    def test_background_update_reaches_main_thread(self):
+        import time, threading, update_check
+        view=self.window()
+        main=threading.get_ident()
+        seen=[]
+        def check(version):
+            seen.append((version,threading.get_ident()))
+            return 'V9.2.0'
+        with patch.object(update_check,'check',side_effect=check):
+            view.busy=True
+            view.check_release()
+            self.assertFalse(seen)
+            view.root.after_cancel(view.update_job)
+            view.busy=False
+            view.check_release()
+            end=time.monotonic()+3
+            while not view.new_version and time.monotonic()<end:
+                view.root.update()
+                time.sleep(.02)
+            self.assertEqual(view.new_version,'V9.2.0')
+            self.assertEqual(len(seen),1)
+            self.assertEqual(seen[0][0],app.APP_VERSION)
+            self.assertNotEqual(seen[0][1],main)
+            self.assertTrue(view.update_job)
+
     def test_default_window_and_empty_scan(self):
         v = self.window()
         self.assertTrue(v.allow_radio.get())
-        self.assertEqual(v.root.title(),'实验室打印机助手 V1.5.2')
+        self.assertEqual(v.root.title(),'实验室打印机助手 V1.5.3')
         self.assertTrue(v.print_btn.instate(['!disabled']))
         self.assertTrue(v.empty.winfo_ismapped())
         self.assertTrue(v.switch_btn.instate(['disabled']))

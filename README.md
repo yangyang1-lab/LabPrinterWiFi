@@ -1,14 +1,16 @@
 # LabPrinterWiFi · 实验室打印机助手
 
-**Windows 10 / 11 x64 · HP Color LaserJet Pro MFP M477fdw · V1.5.2 · [AGPL-3.0-only](LICENSE)**
+**Windows 10 / 11 x64 · HP Color LaserJet Pro MFP M477fdw · V1.5.3 · [AGPL-3.0-only](LICENSE)**
 
 在电脑上选择文件、预览打印效果，或把一叠原稿扫描成一个 PDF。需要管理共享打印机时，还可以查看耗材、检查打印队列和切换打印机连接的 Wi-Fi。
 
-**[下载 Windows x64 版 · LabPrinterWiFi_V1.5.2.exe](https://github.com/yangyang1-lab/LabPrinterWiFi/releases/download/V1.5.2/LabPrinterWiFi_V1.5.2.exe)**　[最新发布](https://github.com/yangyang1-lab/LabPrinterWiFi/releases/latest) · [历史版本](https://github.com/yangyang1-lab/LabPrinterWiFi/releases)
+**[下载 Windows x64 版 · LabPrinterWiFi_V1.5.3.exe](https://github.com/yangyang1-lab/LabPrinterWiFi/releases/download/V1.5.3/LabPrinterWiFi_V1.5.3.exe)**　[最新发布](https://github.com/yangyang1-lab/LabPrinterWiFi/releases/latest) · [历史版本](https://github.com/yangyang1-lab/LabPrinterWiFi/releases)
 
 下载 EXE 后直接运行，无需安装 Python。请先安装适用的打印或扫描驱动。文件未签名，可在发布页核对 SHA-256。仅打印或扫描可跳过设备直连配置。
 
-[打印机驱动分享信息](Printer_Driver.txt) · [使用说明](README_ZYY.txt) · [本地 HTML 帮助](LabPrinterWiFi_V1.5.2_Help.html) · [参与开发](CONTRIBUTING.md)
+**新版提醒**　从 V1.5.3 起，发现新的正式版时，主窗口右下角「GitHub地址」旁会出现小红点。悬停查看版本号，点击红点打开最新发布页，点击文字仍可访问源码首页。更新由你手动下载和安装。
+
+[打印机驱动分享信息](Printer_Driver.txt) · [使用说明](README_ZYY.txt) · [本地 HTML 帮助](LabPrinterWiFi_V1.5.3_Help.html) · [参与开发](CONTRIBUTING.md)
 
 ## 开发初衷
 
@@ -24,7 +26,7 @@
 
 ![主窗口的打印机网络、Wi-Fi 列表和连接设置示例](docs/images/full.png)
 
-截图采用模拟网络、示例文件和演示读数。仓库不提供任何实验室的 Wi-Fi 或设备登录信息。
+截图中的红点、网络和设备读数均为演示。仓库不提供任何实验室的 Wi-Fi 或设备登录信息。
 
 ## 日常使用
 
@@ -49,10 +51,10 @@
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install "reportlab>=4.4,<5" "pillow>=12,<13"
 .\.venv\Scripts\python.exe build_print.py
-.\.venv\Scripts\python.exe HP_Printer_WiFi_V1_5_2.py
+.\.venv\Scripts\python.exe HP_Printer_WiFi_V1_5_3.py
 ```
 
-**生成单文件 EXE**，双击 [Build_EXE.bat](Build_EXE.bat)。脚本会建立独立构建环境、安装依赖并生成 `dist\LabPrinterWiFi_V1.5.2.exe`。按 F1 查看本地帮助及第三方许可。Windows 驱动、Office 及其他第三方组件按各自条款使用。
+**生成单文件 EXE**，双击 [Build_EXE.bat](Build_EXE.bat)。脚本会建立独立构建环境、安装依赖并生成 `dist\LabPrinterWiFi_V1.5.3.exe`。按 F1 查看本地帮助及第三方许可。Windows 驱动、Office 及其他第三方组件按各自条款使用。
 
 ## 首次配置
 
@@ -66,6 +68,7 @@ python -m venv .venv
 **网络和数据** · 仅在可信、已获授权的网络中操作。打印机管理接口使用 HTTP。单无线网卡可能短暂断网。临时 DHCP 可能请求管理员权限，恢复失败时请保留恢复记录并核对原配置。
 
 - 当前用户的设备参数、打印和扫描偏好位于 `%LOCALAPPDATA%\LabPrinterWiFi_OSS\`。直连密码保存在 Windows 凭据管理器中，自动直连可创建当前用户的 WLAN 配置。
+- 启动后和持续运行期间每 6 小时，软件会在后台向本项目的 GitHub 最新发布页发出匿名 HEAD 请求，仅检查版本号。请求不附带文档、设备信息或 Wi-Fi 配置。检查失败时静默等待 30 分钟后重试，不影响打印和扫描。
 - 更新设备信息时请重新输入密码。更换设备后，可在 Windows 凭据管理器中清理不再使用的 `LabPrinterWiFi-OSS/Direct/` 记录，并按需管理旧 WLAN 配置。
 - 不要在 Issue、提交或截图中附上实际文档、网络名称、MAC 地址、口令、原始日志或用户配置文件。
 

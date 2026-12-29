@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 ZYY
 # SPDX-License-Identifier: AGPL-3.0-only
-"""V1.5.2 本机关联回归测试。所有 WLAN、网卡查询和网络请求均使用替身。"""
+"""V1.5.3 本机关联回归测试。所有 WLAN、网卡查询和网络请求均使用替身。"""
 import contextlib
 import ctypes as C
 import queue
@@ -8,7 +8,7 @@ import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-import HP_Printer_WiFi_V1_5_2 as app
+import HP_Printer_WiFi_V1_5_3 as app
 from test_dhcp_repair import Clock, LINKED
 
 

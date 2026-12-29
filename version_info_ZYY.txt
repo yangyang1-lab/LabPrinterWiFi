@@ -1,8 +1,8 @@
 # UTF-8
 VSVersionInfo(
     ffi=FixedFileInfo(
-        filevers=(1, 5, 2, 0),
-        prodvers=(1, 5, 2, 0),
+        filevers=(1, 5, 3, 0),
+        prodvers=(1, 5, 3, 0),
         mask=0x3f,
         flags=0x0,
         OS=0x40004,
@@ -14,11 +14,11 @@ VSVersionInfo(
             StringTable('040904B0', [
                 StringStruct('CompanyName', 'ZYY'),
                 StringStruct('FileDescription', 'Lab Printer WiFi Manager'),
-                StringStruct('FileVersion', '1.5.2.0'),
-                StringStruct('InternalName', 'LabPrinterWiFi_V1.5.2'),
-                StringStruct('OriginalFilename', 'LabPrinterWiFi_V1.5.2.exe'),
+                StringStruct('FileVersion', '1.5.3.0'),
+                StringStruct('InternalName', 'LabPrinterWiFi_V1.5.3'),
+                StringStruct('OriginalFilename', 'LabPrinterWiFi_V1.5.3.exe'),
                 StringStruct('ProductName', 'Lab Printer WiFi Manager'),
-                StringStruct('ProductVersion', '1.5.2.0'),
+                StringStruct('ProductVersion', '1.5.3.0'),
                 StringStruct('LegalCopyright', 'Copyright (c) 2026 ZYY')
             ])
         ]),

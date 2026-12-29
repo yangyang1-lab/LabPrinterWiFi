@@ -104,7 +104,7 @@ def main(argv=None):
         raise RuntimeError('Use Windows Python with Tk 9 for built-in SVG support (tested with Python 3.15).')
     for module in ('printer_ui.py', 'ui_art.py','file_print.py','print_ui.py','page_preview.py',
                    'device_status.py','device_ui.py','PrintWorker.cs','ScanWorker.cs',
-                   'scan_ui.py','scan_pdf.py','build_print.py'):
+                   'scan_ui.py','scan_pdf.py','update_check.py','build_print.py'):
         if not (ROOT / module).is_file():
             raise RuntimeError('Missing user interface module: ' + module)
     version, version_tuple = read_version(source)

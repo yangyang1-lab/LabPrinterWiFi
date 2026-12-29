@@ -8,7 +8,7 @@ echo   Lab Printer WiFi Manager
 echo   Windows x64 EXE build
 echo ==============================================
 
-set "SOURCE=HP_Printer_WiFi_V1_5_2.py"
+set "SOURCE=HP_Printer_WiFi_V1_5_3.py"
 if not exist "%SOURCE%" goto missing
 if not exist "build_versioned.py" goto missing
 if not exist "version_info_ZYY.txt" goto missing
