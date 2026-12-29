@@ -7,7 +7,7 @@ import sys
 import tempfile
 from tkinter import messagebox
 
-GUIDE='LabPrinterWiFi_V1.5.3_Help.html'
+GUIDE='LabPrinterWiFi_V1.6.0_Help.html'
 
 
 def guide_path():

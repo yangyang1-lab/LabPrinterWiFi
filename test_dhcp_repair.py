@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 ZYY
 # SPDX-License-Identifier: AGPL-3.0-only
-"""V1.5.3 离线模拟测试，不连接打印机、不修改任何真实网卡。"""
+"""V1.6.0 离线模拟测试，不连接打印机、不修改任何真实网卡。"""
 import contextlib
 import ctypes
 import json
@@ -9,7 +9,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-import HP_Printer_WiFi_V1_5_3 as app
+import HP_Printer_WiFi_V1_6_0 as app
 
 
 GOOD = [{'ip': '192.168.88.14', 'prefix': 24, 'state': 'Preferred'}]

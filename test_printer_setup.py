@@ -8,7 +8,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock, patch
 
-import HP_Printer_WiFi_V1_5_3 as app
+import HP_Printer_WiFi_V1_6_0 as app
 import file_print
 import printer_setup as setup
 

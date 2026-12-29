@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Desktop presentation for LabPrinterWiFi. No WLAN or credential access."""
 import os
+import time
 import threading
 import tkinter as tk
 import tkinter.font as tkfont
@@ -32,6 +33,22 @@ def auto_scroll(bar):
         else:
             bar.grid()
     return update
+
+
+def network_hint(printer, local, age, wired=False, direct=False):
+    if age>300:
+        return '查询已过期，建议重新查询状态'
+    if direct:
+        return '本机处于直连，请先核对打印连接'
+    if not printer:
+        return '打印机网络未确认，请刷新列表'
+    if not local:
+        return '已接网线，先检查设备是否可用' if wired else '未识别唯一的本机 WiFi'
+    if printer==local:
+        return 'WiFi 同名，通常无需切换'
+    if wired:
+        return 'WiFi 不同，先检查有线连接'
+    return 'WiFi 不同，可点「选中本机 WiFi」'
 
 
 class Dashboard:
@@ -222,10 +239,13 @@ class Dashboard:
         self.copy_timer = None
         self.printer_style = 'muted'
         self.printer_sampled = ''
+        self.printer_seen = 0
+        self.local_direct = self.local_wired = False
         header = ttk.Frame(root, padding=(p(24),p(10)))
         header.pack(fill='x')
         ttk.Label(header,image=self.logo).pack(side='left')
-        ttk.Label(header,text='实验室打印机助手',style='Title.TLabel').pack(side='left',padx=(p(11),p(12)))
+        title=ttk.Label(header,text='实验室打印机助手',style='Title.TLabel')
+        title.pack(side='left',padx=(p(11),p(12)))
         badge=ttk.Label(header,text=version,style='Badge.TLabel')
         badge.pack(side='left')
         self.help_btn=self.button(header,'使用帮助',lambda:local_help.show(root),'Link.TButton','help')
@@ -235,6 +255,8 @@ class Dashboard:
         self.settings_btn.pack(side='right')
         self.device_btn=self.button(header,'设备状态',self.open_device,'TButton','activity',BLUE)
         self.device_btn.pack(side='right',padx=(0,p(10)))
+        self.tools_btn=self.button(header,'工具箱',self.open_tools,'TButton','trays',BLUE)
+        self.tools_btn.pack(side='right',padx=(0,p(10)))
         self.print_window=None
         self.scan_window=None
         self.scan_btn=self.button(header,'文件扫描',self.open_scan,'TButton','scanner',BLUE)
@@ -245,11 +267,14 @@ class Dashboard:
                                      image=self.picture('shield',16,BLUE,gap=7),compound='left')
         self.control_label.pack(side='right',padx=(0,p(18)))
         def header_size(event):
-            if event.width<p(950):
+            title.configure(text='打印机助手' if event.width<p(985) else '实验室打印机助手')
+            header.configure(padding=(p(10 if event.width<p(985) else 24),p(10)))
+            self.help_btn.configure(text='帮助' if event.width<p(985) else '使用帮助')
+            if event.width<p(1040):
                 badge.pack_forget()
             elif not badge.winfo_manager():
                 badge.pack(side='left')
-            if event.width<p(1100):
+            if event.width<p(1220):
                 self.control_label.pack_forget()
             elif not self.control_label.winfo_manager():
                 self.control_label.pack(side='right',padx=(0,p(18)))
@@ -309,7 +334,7 @@ class Dashboard:
         self.build_target(main)
         self.build_log(main)
         self.compact=False
-        self.buttons=[self.refresh_btn,self.query_btn,self.sync_btn,self.settings_btn,self.print_btn,
+        self.buttons=[self.tools_btn,self.refresh_btn,self.query_btn,self.sync_btn,self.settings_btn,self.print_btn,
                       self.device_btn,self.scan_btn,self.entry,self.show_btn,self.switch_btn,self.remember_btn,self.forget_btn]
 
     def compact_layout(self,compact):
@@ -376,6 +401,19 @@ class Dashboard:
         hero.bind('<Configure>',fit)
         self.paint_printer()
 
+    def current_network(self):
+        ssid,_,state=self.printer_text.get().rpartition('  ·  ')
+        return ssid if state=='已关联' else ''
+
+    def switch_advice(self,target):
+        if self.printer_sampled and time.monotonic()-self.printer_seen<=300 and self.current_network()==target:
+            return '上次查询时打印机已连接这个 WiFi，通常无需再切换。'
+        if self.original_ssid and self.original_ssid!=target:
+            return '所选 WiFi 与本机当前 WiFi 不同，请核对目标网络。'
+        if self.local_wired:
+            return '本机有线网络已连接，建议先检查打印机是否可用。'
+        return ''
+
     def paint_printer(self):
         color={'ok':'#56F2C2','warn':'#FFCD79'}.get(self.printer_style,'#C5D5FF')
         self.hero.itemconfigure(self.status_dot,fill=color)
@@ -392,7 +430,9 @@ class Dashboard:
         self.hero.itemconfigure(self.printer_line,text=prefix+ssid+suffix)
         note='控制地址  '+self.host
         if self.printer_sampled:
-            note+='     /     上次查询  '+self.printer_sampled
+            advice=network_hint(self.current_network(),self.original_ssid,time.monotonic()-self.printer_seen,
+                                self.local_wired,self.local_direct)
+            note=self.printer_sampled+'  查询   ·   '+advice
         else:
             note+='     /     查询状态不会切换打印机网络'
         self.hero.itemconfigure(self.printer_note,text=note)
@@ -584,14 +624,33 @@ class Dashboard:
         from device_ui import DeviceWindow
         self.device_window=DeviceWindow(self, parent or self.root)
 
-    def open_scan(self):
+    def open_tools(self):
+        if not self.busy:
+            from toolbox import Toolbox
+            Toolbox(self)
+
+    def preview_copy(self,parent,path,temp,card=False):
+        from print_ui import PrintWindow
+        self.print_window=dialog=PrintWindow(self)
+        dialog.copy_job=True
+        dialog.copy_parent=parent
+        dialog.copy_temp=temp
+        dialog.win.title('复印预览 · '+self.version)
+        dialog.choose.configure(text='返回调整',command=dialog.close)
+        dialog.load_file(path)
+        dialog.print_btn.configure(text='确认复印')
+        dialog.saved_note.configure(text='确认后才会出纸，复印不自动覆盖打印偏好。')
+        if card:
+            dialog.saved_note.configure(text='请核对 A4 纵向、单面和尺寸，确认后出纸。')
+
+    def open_scan(self,purpose='scan'):
         if self.busy:
             return
         if self.scan_window is not None:
             self.scan_window.win.lift()
             return
         from scan_ui import ScanWindow
-        self.scan_window=ScanWindow(self)
+        self.scan_window=ScanWindow(self,purpose=purpose)
 
     def open_print(self):
         if self.busy:

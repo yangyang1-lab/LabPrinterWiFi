@@ -6,7 +6,8 @@ import queue
 import tempfile
 import threading
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, simpledialog
+import preferences
 
 import file_print as fp
 import local_help
@@ -18,6 +19,7 @@ from page_preview import PageStrip
 class PrintWindow:
     def __init__(self, app, offline=False):
         self.app=app
+        self.copy_job=False
         self.win=win=tk.Toplevel(app.root)
         win.withdraw()
         win.title('文件打印 · '+app.version)
@@ -124,6 +126,8 @@ class PrintWindow:
         self.print_btn.pack(side='right')
         self.save_btn=app.button(bottom,'保存为默认',self.save)
         self.save_btn.pack(side='right',padx=p(10))
+        self.presets_btn=app.button(bottom,'打印预设 ▾',self.show_presets,'Small.TButton')
+        self.presets_btn.pack(side='right')
         self.notice=ttk.Label(bottom,textvariable=self.message,foreground=MUTED,wraplength=p(555))
         self.notice.pack(side='left',fill='x',expand=True)
         self.rail=rail=tk.Frame(win,height=p(3),background=LINE)
@@ -693,10 +697,73 @@ class PrintWindow:
         win.grab_set()
         win.focus_set()
 
-    def set_caps(self,caps,reset=False):
+    def show_presets(self):
+        if not self.caps or self.pending:
+            return
+        printer=self.name.get()
+        previous=getattr(self,'preset_menu',None)
+        if previous:
+            previous.destroy()
+        menu=self.preset_menu=tk.Menu(self.win,tearoff=False,font=(self.app.font_family,10))
+        for title,settings in preferences.templates(self.caps,self.settings(visual_only=True)['mode']):
+            menu.add_command(label=title if settings else title+'（驱动不支持）',
+                             state='normal' if settings else 'disabled',
+                             command=lambda s=settings:self.apply_preset(s))
+        saved=preferences.presets(printer)
+        menu.add_separator()
+        if saved:
+            remove=tk.Menu(menu,tearoff=False,font=(self.app.font_family,10))
+            for name,settings in saved.items():
+                menu.add_command(label=name,command=lambda s=settings:self.apply_preset(s))
+                remove.add_command(label=name,command=lambda n=name:self.edit_preset(n))
+            menu.add_cascade(label='删除预设',menu=remove)
+            menu.add_separator()
+        menu.add_command(label='将当前设置另存为预设…',command=self.edit_preset)
+        anchor=self.presets_btn
+        menu.update_idletasks()
+        menu.tk_popup(anchor.winfo_rootx(),anchor.winfo_rooty())
+
+    def edit_preset(self,remove=None):
+        printer=self.name.get()
+        try:
+            if remove:
+                if not messagebox.askyesno('删除预设',f'删除本机的「{remove}」预设？',parent=self.win):
+                    return
+                preferences.update_preset(printer,remove)
+                self.status('已删除预设。',GREEN)
+                return
+            settings=self.settings()
+            name=simpledialog.askstring('保存打印预设','为这套设置命名（仅用于当前打印机，不含页码）',parent=self.win)
+            if name is None:
+                return
+            name=name.strip()
+            if name in preferences.presets(printer) and not messagebox.askyesno('同名预设',
+                    f'用当前设置替换「{name}」？',parent=self.win):
+                return
+            preferences.update_preset(printer,name,settings)
+            self.status(f'已保存「{name}」，可从打印预设中选用。',GREEN)
+        except fp.PrintError as exc:
+            self.status(str(exc),AMBER)
+        except OSError:
+            self.status('无法更新预设，请检查用户目录权限。',AMBER)
+
+    def apply_preset(self,settings):
+        if settings and self.caps and not self.pending:
+            if fp.options(self.caps,settings)[3]:
+                self.status('当前驱动不再支持这套预设，已保留原设置。',AMBER)
+                return
+            self.set_caps(self.caps,override=settings)
+            self.profile_label.configure(text='已用预设')
+            self.status('预设已应用，当前文件的页码范围保持不变。',GREEN)
+
+    def set_caps(self,caps,reset=False,override=None):
         if self.name.get()!=caps['printer']:
             raise fp.PrintError('打印机已变化，请刷新。')
         saved=self.prefs if not reset and self.prefs.get('printer')==self.name.get() else {}
+        if override:
+            saved=override
+        elif self.copy_job:
+            saved=dict(saved,copies=1,order='Forward',orientation='Portrait',duplex='OneSided',paper='ISOA4')
         self.choices,defaults,self.maximum,changed=fp.options(caps,saved)
         for key,choices in self.choices.items():
             box=self.fields[key]
@@ -734,6 +801,7 @@ class PrintWindow:
     def controls(self):
         frozen='job' in self.pending or 'verify' in self.pending
         self.duplex_btn.configure(state='normal' if self.caps and not self.pending else 'disabled')
+        self.presets_btn.configure(state='normal' if self.caps and not self.pending else 'disabled')
         loading='file' in self.pending
         devices='device' in self.pending
         self.devices.configure(state='disabled' if devices or frozen else 'readonly')
@@ -835,6 +903,8 @@ class PrintWindow:
         return True
 
     def choose_file(self):
+        if self.copy_job:
+            return
         if 'file' in self.pending or 'job' in self.pending or 'verify' in self.pending:
             return
         path=filedialog.askopenfilename(parent=self.win,title='选择打印文件',
@@ -913,9 +983,13 @@ class PrintWindow:
                 return
         path=self.source
         def success(result):
-            remembered=self.save()
+            remembered=self.copy_job or self.save()
             text='已提交到 Windows 打印队列。' if remembered else '已提交到 Windows 打印队列，偏好保存失败。'
             self.status(text,GREEN if remembered else AMBER)
+            kind='复印' if self.copy_job else '打印'
+            detail=f"{len(pages)} 页 × {settings['copies']} 份 · {fp.LABELS[settings['color']]}"
+            if not preferences.record(kind,self.filename.get(),detail):
+                self.status('打印已提交，未能写入本地记录。',AMBER)
             job_id=result.get('jobId')
             label=f" #{job_id}" if job_id else ''
             self.app.write_log(f"{settings['mode']} 已提交打印任务{label}，每份 {len(pages)} 页，共 {settings['copies']} 份。")
@@ -940,3 +1014,8 @@ class PrintWindow:
         self.strip.close()
         self.app.print_window=None
         self.win.destroy()
+        if self.copy_job:
+            self.copy_temp.cleanup()
+            if self.copy_parent.winfo_exists():
+                self.copy_parent.lift()
+                self.copy_parent.grab_set()

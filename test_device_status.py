@@ -10,7 +10,7 @@ import queue
 
 import device_status as ds
 from device_ui import read_once
-import HP_Printer_WiFi_V1_5_3 as app
+import HP_Printer_WiFi_V1_6_0 as app
 
 
 def cartridge(code, n, kind='toner'):

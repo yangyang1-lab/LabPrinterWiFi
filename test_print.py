@@ -46,7 +46,11 @@ class FilePrintTests(unittest.TestCase):
         self.assertNotIn('PadLink',html)
         self.assertNotIn('src="https:',html)
         self.assertIn('0x800704C7',html)
-        self.assertEqual(html.count('class="chapter"'),10)
+        self.assertEqual(html.count('class="chapter"'),11)
+        self.assertIn('href="#tools"',html)
+        self.assertIn('id="tools"',html)
+        for topic in ('证件排版','扫描后整理','打印预设','按页拆分','本地记录'):
+            self.assertIn(topic,html)
         self.assertIn('id="scanning"',html)
         self.assertIn('连续扫描多页',html)
         with patch.object(sys,'frozen',True,create=True):

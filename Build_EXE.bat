@@ -8,7 +8,7 @@ echo   Lab Printer WiFi Manager
 echo   Windows x64 EXE build
 echo ==============================================
 
-set "SOURCE=HP_Printer_WiFi_V1_5_3.py"
+set "SOURCE=HP_Printer_WiFi_V1_6_0.py"
 if not exist "%SOURCE%" goto missing
 if not exist "build_versioned.py" goto missing
 if not exist "version_info_ZYY.txt" goto missing
@@ -41,7 +41,7 @@ if errorlevel 1 goto failed
 "%VPY%" build_versioned.py "%SOURCE%" --check
 if errorlevel 1 goto failed
 
-"%VPY%" -m pip install --disable-pip-version-check --upgrade "pyinstaller>=6.22.3,<7" "reportlab>=4.4,<5" "pillow>=12,<13"
+"%VPY%" -m pip install --disable-pip-version-check --upgrade "pyinstaller>=6.22.3,<7" "reportlab>=4.4,<5" "pillow>=12,<13" "pypdf>=6.21.4,<7"
 if errorlevel 1 goto failed
 
 "%VPY%" build_versioned.py "%SOURCE%"

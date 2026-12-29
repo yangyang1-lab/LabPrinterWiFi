@@ -144,6 +144,7 @@ class Batch:
         self.folder=tempfile.TemporaryDirectory(prefix='LabScan_',ignore_cleanup_errors=True)
         self.pages=[]
         self.previews=[]
+        self.undo_stack=[]
         self.stop=threading.Event()
         self.current=None
 
@@ -208,11 +209,83 @@ class Batch:
                 raise Cancelled()
             self.pages.extend(new_pages)
             self.previews.extend(previews)
+            self.undo_stack.clear()
         finally:
             self.current=None
 
-    def save(self,target):
-        return write_pdf(self.pages,target,self.stop)
+    def remember(self,index):
+        self.undo_stack.append((self.pages.copy(),self.previews.copy(),index))
+        del self.undo_stack[:-20]
+
+    def edit(self,index,action):
+        if action=='undo':
+            if not self.undo_stack:
+                raise ScanError('暂无可撤销的操作。')
+            self.pages,self.previews,index=self.undo_stack.pop()
+            return index
+        if not 0<=index<len(self.pages):
+            raise ScanError('请选择扫描页。')
+        if action in ('left','right'):
+            other=index+(-1 if action=='left' else 1)
+            if not 0<=other<len(self.pages):
+                return index
+            self.remember(index)
+            for items in self.pages,self.previews:
+                items[index],items[other]=items[other],items[index]
+            return other
+        if action=='delete':
+            if len(self.pages)==1:
+                raise ScanError('请至少保留一页。')
+            self.remember(index)
+            self.pages.pop(index)
+            self.previews.pop(index)
+            return min(index,len(self.pages)-1)
+        path,width,height=self.pages[index]
+        with Image.open(path) as original:
+            image=original.convert('RGB')
+            if action=='enhance':
+                # Ignore a small number of outliers. Keep pale originals intact for undo.
+                image=ImageOps.autocontrast(image,cutoff=(0.1,1),preserve_tone=True)
+            elif action in (90,180,270):
+                image=image.rotate(-action,expand=True)
+                if action!=180:
+                    width,height=height,width
+            else:
+                raise ScanError('未知的页面操作。')
+            with tempfile.NamedTemporaryFile(dir=self.folder.name,suffix='.png',delete=False) as out:
+                image.save(out,'PNG',compress_level=2)
+            image.thumbnail((760,1000),Image.Resampling.LANCZOS)
+            preview=io.BytesIO()
+            image.save(preview,'JPEG',quality=90)
+        self.remember(index)
+        self.pages[index]=(Path(out.name),width,height)
+        self.previews[index]=preview.getvalue()
+        return index
+
+    def blanks(self):
+        result=[]
+        for i,data in enumerate(self.previews):
+            with Image.open(io.BytesIO(data)) as image:
+                w,h=image.size
+                # Scanner borders can be dark. Never delete a suspected blank automatically.
+                area=image.convert('L').crop((w//40,h//40,w-w//40,h-h//40))
+                hist=area.histogram()
+                if sum(hist[:205])<=sum(hist)*0.0015 and sum(hist[:230])<=sum(hist)*0.02:
+                    result.append(i)
+        return result
+
+    def save(self,target,compact=False):
+        if not compact:
+            return write_pdf(self.pages,target,self.stop)
+        with tempfile.TemporaryDirectory(dir=self.folder.name) as tmp:
+            pages=[]
+            for i,(path,w,h) in enumerate(self.pages):
+                dest=Path(tmp)/f'{i}.jpg'
+                with Image.open(path) as image:
+                    image.thumbnail((round(w*160),round(h*160)),Image.Resampling.LANCZOS)
+                    image.convert('RGB').save(dest,'JPEG',quality=80,optimize=True)
+                pages.append((dest,w,h))
+            return write_pdf(pages,target,self.stop)
 
 
 def new_name():

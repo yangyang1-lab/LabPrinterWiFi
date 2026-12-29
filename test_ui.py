@@ -6,7 +6,7 @@ from tkinter import ttk
 import unittest
 from unittest.mock import patch, Mock
 
-import HP_Printer_WiFi_V1_5_3 as app
+import HP_Printer_WiFi_V1_6_0 as app
 
 
 def network(ssid, channel='6'):
@@ -54,7 +54,7 @@ class DesktopTests(unittest.TestCase):
         root.update()
         return view
 
-    def mock_scan_window(self):
+    def mock_scan_window(self,purpose='scan'):
         import tempfile,os,time
         import scan_ui
         from test_scan import DEVICE,SOURCES,fake_page
@@ -67,7 +67,7 @@ class DesktopTests(unittest.TestCase):
             if key=='scan':return fake_page(key,**kwargs)
             raise AssertionError(key)
         worker=self.enterContext(patch.object(scan_ui.fp,'run_worker',side_effect=call))
-        panel=appview.scan_window=scan_ui.ScanWindow(appview,offline=True)
+        panel=appview.scan_window=scan_ui.ScanWindow(appview,offline=True,purpose=purpose)
         panel.win.attributes('-alpha',0.0)
         panel.win.deiconify()
         panel.folder.set(folder)
@@ -113,6 +113,77 @@ class DesktopTests(unittest.TestCase):
             self.assertTrue(0<=x1<x2<=canvas.winfo_width())
             self.assertTrue(0<=y1<y2<=canvas.winfo_height())
         self.assertEqual(worker.call_count,2)
+
+    def test_review_and_append_feeder_pages(self):
+        from pypdf import PdfReader
+        import preferences
+        d,wait,worker=self.mock_scan_window()
+        preferences.set_history(True)
+        d.fields['source'].current(1)
+        d.set_source()
+        d.review.set(True)
+        d.main.invoke()
+        wait()
+        self.assertIsNone(d.saved)
+        self.assertTrue(d.toolbar.winfo_manager())
+        d.edit(90)
+        wait()
+        d.edit('left')
+        wait()
+        d.more.invoke()
+        wait()
+        self.assertEqual(len(d.batch.pages),4)
+        d.compress.set(True)
+        d.main.invoke()
+        wait()
+        reader=PdfReader(d.saved)
+        self.assertEqual(len(reader.pages),4)
+        self.assertGreater(reader.pages[0].mediabox.width,reader.pages[0].mediabox.height)
+        self.assertEqual(preferences.history()[1][0][2],d.saved.name)
+        self.assertEqual(worker.call_count,4)
+
+    def test_card_scan_requires_two_manual_acquisitions(self):
+        d,wait,worker=self.mock_scan_window('card')
+        self.assertEqual(d.values['source'],['Flatbed'])
+        with patch('toolbox.Cards') as layout:
+            d.main.invoke()
+            wait()
+            self.assertEqual(d.main.cget('text'),'扫描反面')
+            layout.assert_not_called()
+            d.main.invoke()
+            wait()
+            layout.assert_called_once()
+            self.assertEqual(len(layout.call_args.args[2]),2)
+            self.assertIsNone(d.saved)
+            self.assertEqual(worker.call_count,4)
+
+    def test_copy_needs_confirmation_and_cleans_temp(self):
+        import file_print as fp
+        import print_ui
+        from test_print import CAPS
+        from pathlib import Path
+        d,wait,worker=self.mock_scan_window('copy')
+        d.folder.set('invalid')
+        with patch.object(print_ui.PrintWindow,'reload'),patch.object(fp,'submit') as submit, \
+                patch.object(print_ui.PrintWindow,'load_file') as load:
+            d.main.invoke()
+            wait()
+            view=d.app.print_window
+            self.assertTrue(view.copy_job)
+            self.addCleanup(lambda:None if view.closed else view.close())
+            path=Path(load.call_args.args[0])
+            self.assertTrue(path.is_file())
+            self.assertEqual(view.print_btn.cget('text'),'确认复印')
+            self.assertIsNone(d.saved)
+            view.name.set(fp.M477)
+            view.prefs={'printer':fp.M477,'copies':8,'duplex':'TwoSidedLongEdge','order':'Reverse'}
+            view.set_caps(CAPS)
+            self.assertEqual(view.settings()['copies'],1)
+            self.assertEqual(view.settings()['order'],'Forward')
+            submit.assert_not_called()
+            view.close()
+            self.assertFalse(path.exists())
+            self.assertIs(d.win.grab_current(),d.win)
 
     def test_scan_feeder_pdf_from_button(self):
         panel,wait,worker=self.mock_scan_window()
@@ -342,7 +413,7 @@ class DesktopTests(unittest.TestCase):
     def test_default_window_and_empty_scan(self):
         v = self.window()
         self.assertTrue(v.allow_radio.get())
-        self.assertEqual(v.root.title(),'实验室打印机助手 V1.5.3')
+        self.assertEqual(v.root.title(),'实验室打印机助手 V1.6.0')
         self.assertTrue(v.print_btn.instate(['!disabled']))
         self.assertTrue(v.empty.winfo_ismapped())
         self.assertTrue(v.switch_btn.instate(['disabled']))
@@ -637,6 +708,56 @@ class DesktopTests(unittest.TestCase):
                 return
             time.sleep(.01)
         self.fail(f'Preview timed out. Pending {list(d.pending)}, page {d.page}')
+
+    def test_preset_buttons_and_range(self):
+        from test_print import CAPS
+        import tempfile,os,preferences
+        folder=self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ,LOCALAPPDATA=folder))
+        d=self.make_print_window()
+        d.range.set('1,3')
+        d.apply_preset(list(preferences.templates(CAPS,'GDI'))[1][1])
+        self.assertEqual(d.settings()['duplex'],'TwoSidedLongEdge')
+        self.assertEqual(d.range.get(),'1,3')
+        with patch('print_ui.simpledialog.askstring',return_value='Reports'):
+            d.edit_preset()
+        item=preferences.presets(CAPS['printer'])['Reports']
+        self.assertEqual(item['duplex'],'TwoSidedLongEdge')
+        self.assertNotIn('range',item)
+        d.set_caps(dict(CAPS,duplex=['OneSided']))
+        d.apply_preset(item)
+        self.assertEqual(d.settings()['duplex'],'OneSided')
+        self.assertIn('不再支持',d.message.get())
+
+    def test_tools_history_and_pdf_widgets(self):
+        import toolbox,preferences,os,tempfile
+        from pathlib import Path
+        folder=self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ,LOCALAPPDATA=folder))
+        v=self.window(width=880,height=600)
+        self.assertGreaterEqual(v.print_btn.winfo_width(),v.print_btn.winfo_reqwidth())
+        box=toolbox.Toolbox(v)
+        box.win.attributes('-alpha',0.0)
+        dlg=toolbox.History(v,box.win)
+        dlg.win.attributes('-alpha',0.0)
+        dlg.flag.set(True)
+        dlg.toggle()
+        self.assertTrue(preferences.history()[0])
+        dlg.close()
+        self.assertIs(box.win.grab_current(),box.win)
+        pdf=toolbox.PdfTools(v,box.win)
+        pdf.win.attributes('-alpha',0.0)
+        pdf.items=[(Path('first.pdf'),'',0),(Path('second.pdf'),'',0)]
+        pdf.render(1)
+        v.root.update()
+        pdf.pages.set('4,1-2')
+        pdf.angle.set('90°')
+        pdf.move(-1)
+        v.root.update()
+        self.assertEqual(pdf.items[0],(Path('second.pdf'),'4,1-2',90))
+        self.assertEqual(pdf.items[1][1:3],('',0))
+        pdf.close()
+        box.close()
 
     def test_print_settings_fixed_on_short_and_tall_displays(self):
         import file_print as fp

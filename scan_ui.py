@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import queue
 import threading
+import tempfile
+import preferences
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
@@ -44,12 +46,15 @@ def illustration(root,scale):
 
 
 class ScanWindow:
-    def __init__(self,app,offline=False):
+    def __init__(self,app,offline=False,purpose='scan'):
         self.app,self.p=app,app.px
+        self.purpose=purpose
+        self.title={'scan':'文件扫描','copy':'文件复印','card':'证件扫描'}[purpose]
+        self.blank_pages=[]
         p=self.p
         self.win=w=tk.Toplevel(app.root)
         w.withdraw()
-        w.title('文件扫描 · '+app.version)
+        w.title(self.title+' · '+app.version)
         w.transient(app.root)
         w.configure(bg=BG)
         w.protocol('WM_DELETE_WINDOW',self.close)
@@ -59,6 +64,8 @@ class ScanWindow:
         self.folder=tk.StringVar(w,value=self.prefs.get('folder') or str(Path.home()/'扫描文件'))
         self.filename=tk.StringVar(w,value=pdf.new_name())
         self.multi=tk.BooleanVar(w,value=False)
+        self.review=tk.BooleanVar(w,value=False)
+        self.compress=tk.BooleanVar(w,value=False)
         self.both=tk.BooleanVar(w,value=False)
         self.devices=[]
         self.sources=[]
@@ -96,7 +103,7 @@ class ScanWindow:
         gap=p(9 if small else 15)
         head=ttk.Frame(w,padding=(p(18),p(8 if small else 12)))
         head.pack(fill='x')
-        ttk.Label(head,text='文件扫描',image=app.picture('scanner',24,BLUE,gap=10),
+        ttk.Label(head,text=self.title,image=app.picture('scanner',24,BLUE,gap=10),
                   compound='left',style='Title.TLabel').pack(side='left')
         tk.Frame(head,width=1,height=p(22),bg=LINE).pack(side='left',padx=p(17))
         ttk.Label(head,text='扫描仪',style='CardSub.TLabel').pack(side='left')
@@ -152,12 +159,22 @@ class ScanWindow:
         self.next.pack(side='right')
         self.index=ttk.Label(nav,anchor='center',text='— / —',style='CardSub.TLabel')
         self.index.pack(expand=True,fill='both')
+        self.toolbar=ttk.Frame(left)
+        self.toolbar.grid(row=3,column=0,sticky='ew',pady=(p(5),0))
+        for text,op in [('转 90°',90),('转 180°',180),('前移','left'),('后移','right')]:
+            app.button(self.toolbar,text,lambda op=op:self.edit(op),'Link.TButton').pack(side='left')
+        self.tools=app.button(self.toolbar,'更多 ▾',self.more_tools,'Small.TButton')
+        self.tools.pack(side='right')
+        self.toolbar.grid_remove()
 
         right=app.panel(body,18,10 if small else 17)
         right.grid(row=0,column=1,padx=(gap,0),sticky='ns')
         right.columnconfigure(0,minsize=p(329))
         right.rowconfigure(3,weight=1)
         ttk.Label(right,text='扫描设置',style='Section.TLabel').grid(row=0,column=0,sticky='w')
+        self.review_box=ttk.Checkbutton(right,text='扫描后整理',variable=self.review)
+        if self.purpose!='card':
+            self.review_box.grid(row=0,column=0,sticky='e')
         form=ttk.Frame(right)
         form.grid(row=1,column=0,sticky='ew')
         for i in (0,1):
@@ -179,7 +196,7 @@ class ScanWindow:
         self.fields['source'].bind('<<ComboboxSelected>>',lambda _:self.set_source())
         self.extra=ttk.Checkbutton(right,text='连续扫描多页，合成一个 PDF',variable=self.multi)
         self.extra.grid(row=2,column=0,sticky='w',pady=(gap,p(5)))
-        self.tip=ttk.Label(right,text='原稿正面朝下，贴齐玻璃板上的定位标记。',style='CardSub.TLabel')
+        self.tip=ttk.Label(right,text='原稿正面朝下，贴齐玻璃板上的定位标记。',style='CardSub.TLabel',wraplength=p(329))
         self.tip.grid(row=3,column=0,sticky='nw')
         tk.Frame(right,bg=LINE,height=1).grid(row=4,column=0,sticky='ew',pady=p(9 if small else 15))
         save=ttk.Frame(right)
@@ -197,6 +214,19 @@ class ScanWindow:
         self.name=ttk.Entry(fileline,textvariable=self.filename,width=10,font=(app.font_family,10),
                             style='ScanSmall.TEntry' if small else 'TEntry')
         self.name.pack(fill='x',expand=True)
+        if self.purpose!='scan':
+            for r in range(5,9):
+                for widget in right.grid_slaves(row=r):
+                    widget.grid_remove()
+            card=self.purpose=='card'
+            ttk.Label(right,text='正反面同页' if card else '扫描后复印',style='Section.TLabel').grid(row=5,column=0,sticky='w')
+            description=('① 正面朝下，证件横放在玻璃板左上角。\n② 扫描后翻面，放回原位再扫一次。\n③ 框选两面，保存 PDF 或确认复印。' if card else
+                         '扫描后将自动打开打印预览。\n勾选「扫描后整理」可在复印前编辑页面。\n点击「确认复印」才会出纸。')
+            ttk.Label(right,text=description,style='CardSub.TLabel',wraplength=p(329)).grid(
+                row=6,column=0,sticky='w',pady=(p(9),p(16)))
+        else:
+            self.compact_box=ttk.Checkbutton(save,text='压缩',variable=self.compress)
+            self.compact_box.pack(side='left',padx=p(10))
         self.draw()
 
     def status(self,text,color=MUTED):
@@ -207,11 +237,16 @@ class ScanWindow:
         held=self.batch is not None and bool(self.batch.pages)
         active=bool(self.sources) and not (held or busy)
         self.refresh.configure(state='disabled' if busy or held else 'normal')
+        self.review_box.configure(state='normal' if active else 'disabled')
+        if self.purpose=='scan':
+            self.compact_box.configure(state='disabled' if busy else 'normal')
         self.device.configure(state='disabled' if busy or held or not self.devices else 'readonly')
         for box in self.fields.values():
             box.configure(state='readonly' if active else 'disabled')
         self.extra.configure(state='normal' if active and (self.value('source')=='Flatbed' or
                              self.current_source().get('duplex')) else 'disabled')
+        if self.purpose=='card':
+            self.extra.grid_remove()
         for item in (self.name,self.path,self.browse):
             item.configure(state='disabled' if busy else 'normal')
         for item in (self.more,self.cancel_btn,self.open_pdf,self.open_dir):
@@ -220,11 +255,19 @@ class ScanWindow:
             button.pack(before=self.notice,side='right',padx=(0,self.p(8)))
         self.main.configure(text='保存 PDF' if held else '开始扫描',
             command=self.save if held else self.start_scan,state='normal' if not busy and (active or held) else 'disabled')
+        if self.purpose=='card':
+            self.extra.configure(state='disabled')
+            if held and len(self.batch.pages)==2:
+                self.main.configure(text='证件排版',command=self.card_layout)
+            else:
+                self.main.configure(text='扫描反面' if held else '扫描正面',command=self.start_scan)
+        elif self.purpose=='copy' and held:
+            self.main.configure(text='复印预览',command=self.make_copy)
         if self.pending=='scan':
             self.cancel_btn.configure(text='取消扫描',state='normal')
             add(self.cancel_btn)
         elif held and not busy:
-            if self.batch.opts['source']=='Flatbed':
+            if self.purpose!='card':
                 add(self.more)
             self.cancel_btn.configure(text='放弃',state='normal')
             add(self.cancel_btn)
@@ -248,6 +291,10 @@ class ScanWindow:
     def navigate(self):
         n=len(self.previews)
         source=self.guide_source()
+        if n and self.batch and not source and not self.pending and self.purpose!='card':
+            self.toolbar.grid()
+        else:
+            self.toolbar.grid_remove()
         self.preview_title.configure(text='放纸示意' if source else '扫描预览')
         if n and self.sources:
             self.guide_btn.configure(text='返回预览' if source else '放纸示意')
@@ -263,12 +310,14 @@ class ScanWindow:
             if not self.prev.winfo_manager():
                 self.prev.pack(side='left',before=self.index)
                 self.next.pack(side='right',before=self.index)
-            self.index.configure(text=f'{self.page+1} / {n}')
+            self.index.configure(text=f'{self.page+1} / {n}'+(' · 疑似空白' if self.page in self.blank_pages else ''))
             self.prev.configure(state='normal' if self.page>0 else 'disabled')
             self.next.configure(state='normal' if self.page<n-1 else 'disabled')
         label='扫描中' if self.pending=='scan' else '正在保存' if self.pending=='save' else (
             ('已保存' if self.saved else '待保存')+f' · {n} 页' if n else pdf.LABELS.get(source,'等待扫描'))
         self.count.configure(text=label)
+        if n and self.batch and not self.pending and self.purpose!='scan':
+            self.count.configure(text=f'已扫描 · {n} 页')
 
     def draw(self,_=None):
         c,p=self.canvas,self.p
@@ -385,13 +434,18 @@ class ScanWindow:
         box.current(values.index(wanted) if wanted in values else 0)
 
     def set_options(self,options):
+        if self.purpose=='card':
+            options=[s for s in options if s['source']=='Flatbed']
+            if not options:
+                self.status('证件扫描需要玻璃板，请更换扫描仪或在工具箱中选择图片。',AMBER)
+                return
         self.sources=options
         saved=self.prefs if self.prefs.get('device')==self.devices[self.device.current()]['name'] else {}
         self.fill('source',[s['source'] for s in options],saved.get('source','Flatbed'))
         self.multi.set(False)
         self.both.set(saved.get('both',False))
         self.set_source(saved)
-        self.status('扫描仪已就绪，扫描完成后保存到本地。',GREEN)
+        self.status('扫描仪已就绪，请放好原稿。',GREEN)
 
     def current_source(self):
         return next((s for s in self.sources if s['source']==self.value('source')),{})
@@ -410,6 +464,8 @@ class ScanWindow:
             self.tip.configure(text='第一页正面朝上，标题端先进。多页自动合并。')
         else:
             self.extra.configure(text='连续扫描多页，合成一个 PDF',variable=self.multi)
+            if self.purpose=='copy':
+                self.extra.configure(text='连续扫描多页，合并复印')
             self.tip.configure(text='文字面朝下，贴齐玻璃板左上角的定位标记。')
         self.guide_requested=bool(self.previews)
         self.controls()
@@ -439,10 +495,11 @@ class ScanWindow:
         if self.pending or not self.sources:
             return
         try:
-            dest=self.target()
+            dest=self.target() if self.purpose=='scan' else None
             if not self.batch:
                 self.batch=pdf.Batch(self.options())
-                self.continuing=self.value('source')=='Flatbed' and self.multi.get()
+                self.continuing=self.review.get() or (self.value('source')=='Flatbed' and self.multi.get())
+                self.blank_pages=[]
                 self.saved=None
                 self.previews=[]
                 self.page=0
@@ -453,7 +510,8 @@ class ScanWindow:
         batch=self.batch
         batch.stop.clear()
         def work():
-            pdf.check_destination(dest)
+            if dest:
+                pdf.check_destination(dest)
             batch.acquire()
         self.start('scan',work,self.scanned,'正在扫描，请勿移动原稿…')
 
@@ -461,11 +519,92 @@ class ScanWindow:
         self.previews=list(self.batch.previews)
         self.guide_requested=False
         self.page=len(self.previews)-1 if self.continuing else 0
+        self.blank_pages=[]
         self.draw()
-        if self.continuing or self.batch.stop.is_set():
-            self.status(f'已扫描 {len(self.previews)} 页，可换页继续或保存 PDF。',BLUE)
+        if self.purpose=='card':
+            if len(self.previews)==2:
+                self.card_layout()
+            else:
+                self.status('正面已扫描，请将证件翻面放回原位，点击「扫描反面」。',BLUE)
+        elif self.continuing or self.batch.stop.is_set():
+            self.status(f'已扫描 {len(self.previews)} 页，可继续扫描或整理页面。',BLUE)
+        elif self.purpose=='copy':
+            self.make_copy()
         else:
             self.save()
+
+    def edit(self,action):
+        if self.pending or not self.batch:
+            return
+        index,batch=self.page,self.batch
+        if action=='delete' and not messagebox.askyesno('删除此页',f'删除第 {index+1} 页？可以通过「更多」撤销。',parent=self.win):
+            return
+        def done(page):
+            self.page=page
+            self.guide_requested=False
+            self.blank_pages=[]
+            self.previews=list(batch.previews)
+            self.draw()
+            self.status('已更新预览。可在「更多」中撤销编辑。',BLUE)
+        self.start('edit',lambda:batch.edit(index,action),done,'正在处理扫描页…')
+
+    def find_blanks(self):
+        if self.pending or not self.batch:
+            return
+        def done(pages):
+            self.blank_pages=pages
+            if pages:
+                self.page=next((p for p in pages if p>self.page),pages[0])
+                self.guide_requested=False
+                self.draw()
+                self.status(f'共 {len(pages)} 页疑似空白，已定位一页。请核对后手动删除。',AMBER)
+            else:
+                self.status('未发现明显的空白页。',GREEN)
+        self.start('edit',self.batch.blanks,done,'正在检查疑似空白页…')
+
+    def more_tools(self):
+        if self.pending or not self.batch:
+            return
+        previous=getattr(self,'edit_menu',None)
+        if previous:
+            previous.destroy()
+        menu=self.edit_menu=tk.Menu(self.win,tearoff=False,font=(self.app.font_family,10))
+        menu.add_command(label='撤销上一步',command=lambda:self.edit('undo'),
+            state='normal' if self.batch.undo_stack else 'disabled')
+        menu.add_command(label='增强本页对比度',command=lambda:self.edit('enhance'))
+        menu.add_command(label='查找下一张疑似空白页',command=self.find_blanks)
+        menu.add_command(label='删除本页',command=lambda:self.edit('delete'),
+                         state='normal' if len(self.batch.pages)>1 else 'disabled')
+        if self.purpose=='scan':
+            menu.add_separator()
+            menu.add_command(label='复印预览…',command=self.make_copy)
+        menu.tk_popup(self.tools.winfo_rootx(),self.tools.winfo_rooty())
+
+    def card_layout(self):
+        from toolbox import Cards
+        pages=self.batch.pages
+        if len(pages)!=2:
+            self.status('请使用玻璃板分两次扫描证件。',AMBER)
+            return
+        self.status('两面扫描完成，可调整选区或重新排版。',GREEN)
+        Cards(self.app,self.win,[p[0] for p in pages],pages[0][1:])
+
+    def make_copy(self):
+        if self.pending or not self.batch:
+            return
+        batch=self.batch
+        batch.stop.clear()
+        def work():
+            temp=tempfile.TemporaryDirectory(prefix='LabCopy_',ignore_cleanup_errors=True)
+            try:
+                return batch.save(Path(temp.name)/'复印原稿.pdf'),temp
+            except Exception:
+                temp.cleanup()
+                raise
+        def ready(result):
+            self.status('已生成复印预览，原稿保留到放弃或关闭。',GREEN)
+            self.app.preview_copy(self.win,*result)
+        self.start('copy',work,ready,'正在准备复印预览…')
 
     def save(self):
         if self.pending or not self.batch or not self.batch.pages:
@@ -477,7 +616,8 @@ class ScanWindow:
             return
         batch=self.batch
         batch.stop.clear()
-        self.start('save',lambda:batch.save(destination),self.finished,'正在生成本地 PDF…')
+        compact=self.compress.get()
+        self.start('save',lambda:batch.save(destination,compact),self.finished,'正在生成本地 PDF…')
 
     def finished(self,path):
         self.saved=path
@@ -486,6 +626,8 @@ class ScanWindow:
         self.filename.set(pdf.new_name())
         label=path.name if len(path.name)<=34 else path.name[:20]+'…'+path.name[-11:]
         self.status(f'已保存 {len(self.previews)} 页 · {label}',GREEN)
+        if not preferences.record('扫描',path.name,f'{len(self.previews)} 页 · PDF'):
+            self.status('扫描件已保存，未能写入本地记录。',AMBER)
         self.app.write_log(f'文件扫描完成，已在本地保存 {len(self.previews)} 页 PDF。')
         try:
             pdf.save_settings(self.prefs)
@@ -516,7 +658,7 @@ class ScanWindow:
     def close(self):
         if self.closed:
             return
-        if self.pending in ('scan','save'):
+        if self.pending in ('scan','save','edit','copy'):
             self.status('正在处理扫描文件，请等待完成或先取消扫描。',AMBER)
             return
         if self.batch and self.batch.pages:
