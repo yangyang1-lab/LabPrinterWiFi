@@ -14,6 +14,31 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 
 
+def bundled_help(guide):
+    """Include component notices in the executable's offline help."""
+    import html
+    import importlib.metadata as metadata
+    import zipfile
+    base = Path(sys.base_prefix)
+    texts = [('Python ' + sys.version.split()[0], (base/'LICENSE.txt').read_text('utf-8'))]
+    for package in ('Pillow','reportlab','charset-normalizer','PyInstaller'):
+        dist = metadata.distribution(package)
+        files = [p for p in dist.files or () if '.dist-info/licenses/' in str(p)
+                 and p.name.lower().startswith(('license','copying'))]
+        if not files:
+            raise RuntimeError('Missing third-party license for ' + package)
+        for p in files:
+            texts.append((package+' '+dist.version, dist.locate_file(p).read_text('utf-8')))
+    for component in ('tcl','tk'):
+        for archive in sorted((base/'tcl').glob('lib'+component+'*.zip')):
+            with zipfile.ZipFile(archive) as z:
+                texts.append((archive.stem, z.read(component+'_library/license.terms').decode('utf8')))
+    items = ''.join('<h3>'+html.escape(title)+'</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'
+                    +html.escape(body)+'</pre>' for title,body in texts)
+    section = '<details><summary>第三方组件与许可</summary>'+items+'</details>'
+    return guide.read_text('utf8').replace('<footer>', section+'<footer>',1).replace('\r\n','\n').encode()
+
+
 def read_version(source):
     tree = ast.parse(source.read_text(encoding="utf-8-sig"), filename=str(source))
     values = [node.value for node in tree.body if isinstance(node, ast.Assign)
@@ -103,9 +128,11 @@ def main(argv=None):
         write_icon(icon)
         version_file = Path(temp) / "version_info.txt"
         version_file.write_text(resource, encoding="utf-8")
+        help_file = Path(temp) / guide.name
+        help_file.write_bytes(bundled_help(guide))
         cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
                "--windowed", "--noupx", "--add-binary", str(worker)+os.pathsep+".",
-               "--add-data", str(guide)+os.pathsep+".",
+               "--add-data", str(help_file)+os.pathsep+".",
                "--icon", str(icon), "--name", exe_name, "--version-file", str(version_file),
                "--manifest", str(ROOT / "dpi_manifest.xml"), "--distpath", str(ROOT / "dist"),
                "--workpath", str(ROOT / "build"), str(source)]

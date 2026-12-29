@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 ZYY
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Maintainer-only source publishing after a successful Windows build."""
+"""Maintainer-only source and binary publication after a successful Windows build."""
 import ast
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -11,10 +12,13 @@ import sys
 import tempfile
 import zipfile
 
+from github_release import GitHub, PROJECT, upload_release
+
+
 ROOT = Path(__file__).resolve().parent
-PROJECT = 'yangyang1-lab/LabPrinterWiFi'
 REMOTE = f'https://github.com/{PROJECT}.git'
 MARKER = ROOT / '.git' / 'labprinter-auto-publish'
+PENDING = ROOT / '.git' / 'labprinter-release-pending'
 ENTRY = re.compile(r'HP_Printer_WiFi_V(\d+_\d+_\d+)\.py')
 STATIC = {
     'Build_EXE.bat', '.gitattributes', '.gitignore', 'LICENSE', 'README.md',
@@ -83,12 +87,20 @@ def check_source(folder, version):
 def verify_snapshot(tree, version, exe):
     import marshal
     from PyInstaller.archive.readers import CArchiveReader
+    expected = ROOT / 'dist' / f'LabPrinterWiFi_{version}.exe'
+    if exe != expected or exe.resolve() != expected or not exe.is_file():
+        raise RuntimeError('Only the official open-source build can be attached.')
+    digest = hashlib.sha256(exe.read_bytes()).hexdigest()
     archive = git('archive', '--format=zip', tree, binary=True)
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(io.BytesIO(archive)) as release:
         release.extractall(tmp)
         check_source(Path(tmp), version)
         bundle = CArchiveReader(str(exe))
         modules = bundle.open_embedded_archive('PYZ.pyz')
+        if 'printer_setup' not in modules.toc or not (Path(tmp)/'printer_setup.py').is_file():
+            raise RuntimeError('Not an open-source build.')
+        if bundle.extract('PrintWorker.exe') != (ROOT/'build'/'PrintWorker.exe').read_bytes():
+            raise RuntimeError('The packaged print worker does not match the current build.')
         # An edit during compilation must not publish sources for a different build.
         for path in Path(tmp).glob('*.py'):
             if ENTRY.fullmatch(path.name):
@@ -100,11 +112,37 @@ def verify_snapshot(tree, version, exe):
             if code != compile(path.read_bytes(), code.co_filename, 'exec'):
                 raise RuntimeError('Rebuild after changes to ' + path.name)
         guide = 'LabPrinterWiFi_' + version + '_Help.html'
-        if bundle.extract(guide).replace(b'\r\n', b'\n') != release.read(guide).replace(b'\r\n', b'\n'):
+        from build_versioned import bundled_help
+        if bundle.extract(guide).replace(b'\r\n', b'\n') != bundled_help(Path(tmp)/guide):
             raise RuntimeError('Rebuild after offline help changes.')
         for command in ([sys.executable, '-B', 'build_print.py'],
                         [sys.executable, '-B', '-m', 'unittest', '-q'], [str(exe), '--check-ui']):
             subprocess.run(command, cwd=tmp, timeout=300, check=True)
+    if hashlib.sha256(exe.read_bytes()).hexdigest() != digest:
+        raise RuntimeError('The EXE changed during verification.')
+    return digest
+
+
+def publish_binary(version, head, exe, digest):
+    if git('ls-remote','origin','refs/heads/main').split()[0] != head:
+        raise RuntimeError('Remote main does not match this release.')
+    # Rebuilding may change the PE timestamp. Keep the verified bytes for draft retries.
+    cache = ROOT / 'build' / 'pending-release'
+    record = PENDING.read_text(encoding='ascii').split()
+    if record[0] != head:
+        raise RuntimeError('Release commit changed.')
+    if len(record) == 2 and cache.is_file():
+        payload = cache.read_bytes()
+        digest = record[1]
+    else:
+        payload = exe.read_bytes()
+        if hashlib.sha256(payload).hexdigest() != digest:
+            raise RuntimeError('EXE changed before upload.')
+        cache.write_bytes(payload)
+        PENDING.write_text(head + ' ' + digest + '\n', encoding='ascii')
+    upload_release(GitHub(), version, head, payload, digest)
+    PENDING.unlink(missing_ok=True)
+    cache.unlink(missing_ok=True)
 
 
 def publish(version, exe):
@@ -114,10 +152,20 @@ def publish(version, exe):
             or git('remote','get-url','--push','--all','origin') != REMOTE):
         raise RuntimeError('Auto-publish requires the official main branch and origin.')
     base = git('rev-parse','refs/remotes/origin/main')
-    if version_tuple(version) <= version_tuple(previous_version(base)):
+    previous = previous_version(base)
+    if version_tuple(version) <= version_tuple(previous):
+        if version == previous and PENDING.is_file():
+            if (PENDING.read_text().split()[:1] != [base] or
+                    git('rev-parse','HEAD') != base or git('status','--porcelain')):
+                raise RuntimeError('Release recovery needs a clean, synchronized checkout.')
+            digest = verify_snapshot(base, version, exe)
+            publish_binary(version, base, exe, digest)
+            return
         print('No new release. Nothing to publish.')
         return
     head = git('rev-parse','HEAD')
+    if PENDING.is_file() and (head == base or PENDING.read_text().split()[:1] != [head]):
+        raise RuntimeError('Resolve the unfinished release before publishing another version.')
     message = f'Release LabPrinterWiFi {version}'
     if head != base:
         # Allow a retry of our own interrupted push, never publish arbitrary local history.
@@ -132,7 +180,7 @@ def publish(version, exe):
             raise RuntimeError('Review new source files before staging them for publication.')
     git('diff','--check',base,'--cached')
     tree = git('write-tree')
-    verify_snapshot(tree, version, exe)
+    digest = verify_snapshot(tree, version, exe)
     if (git('write-tree') != tree or git('diff','--name-only') or git('rev-parse','HEAD') != head
             or git('branch','--show-current') != 'main'):
         raise RuntimeError('Working tree changed during verification.')
@@ -141,8 +189,8 @@ def publish(version, exe):
         head = git('rev-parse','HEAD')
     if git('rev-parse',head+'^{tree}') != tree or git('show','-s','--format=%P',head) != base:
         raise RuntimeError('Unexpected release commit.')
+    PENDING.write_text(head + '\n', encoding='ascii')
     git('-c','push.followTags=false','-c','credential.username=yangyang1-lab',
         'push','origin',head+':refs/heads/main')
-    if git('ls-remote','origin','refs/heads/main').split()[0] != head:
-        raise RuntimeError('Remote release could not be verified.')
+    publish_binary(version, head, exe, digest)
     print(f'Published {version}: https://github.com/{PROJECT}/commit/{head}')
