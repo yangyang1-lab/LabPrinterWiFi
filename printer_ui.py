@@ -1,13 +1,26 @@
 # SPDX-FileCopyrightText: 2026 ZYY
 # SPDX-License-Identifier: AGPL-3.0-only
 """Desktop presentation for LabPrinterWiFi. No WLAN or credential access."""
+import os
 import tkinter as tk
 import tkinter.font as tkfont
 import local_help
-from tkinter import ttk
+from tkinter import ttk, messagebox
 
 from ui_art import (BG, CARD, INK, MUTED, LINE, BLUE, GREEN, RED, AMBER, HERO,
                     icon, svg, brand, empty_wifi, printer, waves)
+
+
+PROJECT_URL = 'https://github.com/yangyang1-lab/LabPrinterWiFi'
+
+
+def open_project(parent):
+    """Open the public repository only on explicit activation."""
+    try:
+        os.startfile(PROJECT_URL)
+    except OSError:
+        messagebox.showwarning('开源项目', '无法打开默认浏览器，请手动访问以下地址。\n\n' + PROJECT_URL,
+                               parent=parent)
 
 
 def auto_scroll(bar):
@@ -61,7 +74,7 @@ class Dashboard:
             ('Title', (family,15,'bold'), CARD, INK), ('Section', (family,12,'bold'), CARD, INK),
             ('PageSub',small,BG,MUTED), ('CardSub',small,CARD,MUTED), ('Card',normal,CARD,INK),
             ('Target',(family,11,'bold'), '#EFF4FF', BLUE), ('Placeholder',normal,'#EFF4FF',MUTED),
-            ('Badge',small,'#EDF2FF',BLUE), ('Credit', ('Segoe UI',9,'bold'),CARD,MUTED),
+            ('Badge',small,'#EDF2FF',BLUE),
             ('CountUnknown',(family,11,'bold'),CARD,MUTED), ('Tip',small,CARD,MUTED),
             ('DialogTitle',(family,14,'bold'), BG,INK)):
             s.configure(name+'.TLabel', font=font, background=bg, foreground=color)
@@ -188,7 +201,7 @@ class Dashboard:
         header.bind('<Configure>',header_size)
         tk.Frame(root,background=LINE,height=1).pack(fill='x')
 
-        footer=ttk.Frame(root,padding=(p(24),p(9)))
+        footer=ttk.Frame(root,padding=(p(24),p(5)))
         footer.pack(side='bottom',fill='x')
         track=tk.Frame(root,height=p(3),background=LINE)
         track.pack(side='bottom',fill='x')
@@ -197,10 +210,13 @@ class Dashboard:
         self.progress.place(x=0,y=0,relwidth=1,relheight=1)
         self.result_label=ttk.Label(footer,textvariable=self.result_text,style='Result.TLabel',
                                     image=self.picture('info',17,BLUE,gap=9),compound='left',wraplength=p(620))
+        self.project_btn=self.button(footer,'GitHub地址',
+                                     lambda:open_project(root),'Link.TButton','expand')
+        self.project_btn.pack(side='right')
+        ttk.Label(footer,textvariable=self.probe_time,style='CardSub.TLabel').pack(side='right',padx=p(14))
         self.result_label.pack(side='left',fill='x',expand=True)
-        ttk.Label(footer,text='Powered by ZYY',style='Credit.TLabel').pack(side='right')
-        ttk.Label(footer,textvariable=self.probe_time,style='CardSub.TLabel').pack(side='right',padx=p(20))
-        footer.bind('<Configure>',lambda e:self.result_label.configure(wraplength=max(p(250),e.width-p(375))))
+        self.result_label.bind('<Configure>',lambda e:self.result_label.configure(
+            wraplength=max(p(70),e.width-p(30))))
 
         shell=ttk.Frame(root,style='Page.TFrame')
         shell.pack(fill='both',expand=True)

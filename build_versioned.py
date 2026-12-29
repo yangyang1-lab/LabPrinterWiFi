@@ -86,7 +86,7 @@ def main(argv=None):
     guide=ROOT/('LabPrinterWiFi_'+version+'_Help.html')
     if not guide.is_file() or not (ROOT/'local_help.py').is_file():
         raise RuntimeError('Missing offline guide or launcher')
-    exe_name = "LabPrinterWiFi_ZYY_" + version
+    exe_name = "LabPrinterWiFi_" + version
     resource = make_version_info((ROOT / "version_info_ZYY.txt").read_text(encoding="utf-8-sig"),
                                  version_tuple, exe_name)
     output = ROOT / "dist" / (exe_name + ".exe")
@@ -113,6 +113,10 @@ def main(argv=None):
     if not output.is_file():
         raise RuntimeError(f"Expected EXE not found: {output}")
     print(f"SUCCESS: {output}", flush=True)
+    # Publishing is local opt-in only. Ordinary downloads and --check stay offline.
+    if (ROOT / ".git" / "labprinter-auto-publish").is_file():
+        from publish_source import publish
+        publish(version, output)
     return 0
 
 

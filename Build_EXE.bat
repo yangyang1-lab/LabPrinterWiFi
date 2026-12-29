@@ -1,14 +1,14 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"
-title Lab Printer WiFi Manager - Powered by ZYY - Build
+title Lab Printer WiFi Manager - Build
 
 echo ==============================================
-echo   Lab Printer WiFi Manager - Powered by ZYY
+echo   Lab Printer WiFi Manager
 echo   Windows x64 EXE build
 echo ==============================================
 
-set "SOURCE=HP_Printer_WiFi_V1_5_1.py"
+set "SOURCE=HP_Printer_WiFi_V1_5_2.py"
 if not exist "%SOURCE%" goto missing
 if not exist "build_versioned.py" goto missing
 if not exist "version_info_ZYY.txt" goto missing

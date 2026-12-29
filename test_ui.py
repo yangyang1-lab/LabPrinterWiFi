@@ -6,7 +6,7 @@ from tkinter import ttk
 import unittest
 from unittest.mock import patch, Mock
 
-import HP_Printer_WiFi_V1_5_1 as app
+import HP_Printer_WiFi_V1_5_2 as app
 
 
 def network(ssid, channel='6'):
@@ -263,10 +263,33 @@ class DesktopTests(unittest.TestCase):
         v.device_window.close()
         self.assertEqual(v.root.grab_current(),panel.win)
 
+    def test_project_link_opens_exact_url_or_displays_it(self):
+        import printer_ui
+        url='https://github.com/yangyang1-lab/LabPrinterWiFi'
+        with patch.object(printer_ui.os,'startfile') as launch, \
+                patch.object(printer_ui.messagebox,'showwarning') as warning:
+            view=self.window(scale=1.5,width=880,height=540)
+            button=view.project_btn
+            view.result_text.set('正在检查打印机连接，请等待当前操作完成。'*3)
+            view.probe_time.set('本机状态更新 12:34:56')
+            view.root.update()
+            self.assertTrue(button.winfo_ismapped())
+            self.assertEqual(button.cget('text'),'GitHub地址')
+            self.assertGreaterEqual(button.winfo_width(),button.winfo_reqwidth())
+            self.assertLessEqual(view.result_label.winfo_x()+view.result_label.winfo_width(),button.winfo_x())
+            self.assertGreater(view.result_label.winfo_width(),view.px(150))
+            launch.assert_not_called()
+            button.invoke()
+            launch.assert_called_once_with(url)
+            warning.assert_not_called()
+            launch.side_effect=OSError('no default browser')
+            button.invoke()
+            self.assertIn(url,warning.call_args.args[1])
+
     def test_default_window_and_empty_scan(self):
         v = self.window()
         self.assertTrue(v.allow_radio.get())
-        self.assertEqual(v.root.title(),'实验室打印机助手 V1.5.1')
+        self.assertEqual(v.root.title(),'实验室打印机助手 V1.5.2')
         self.assertTrue(v.print_btn.instate(['!disabled']))
         self.assertTrue(v.empty.winfo_ismapped())
         self.assertTrue(v.switch_btn.instate(['disabled']))

@@ -1,10 +1,10 @@
 # LabPrinterWiFi · 实验室打印机助手
 
-**Windows 10 / 11 x64 · HP Color LaserJet Pro MFP M477fdw · V1.5.1 · [AGPL-3.0-only](LICENSE)**
+**Windows 10 / 11 x64 · HP Color LaserJet Pro MFP M477fdw · V1.5.2 · [AGPL-3.0-only](LICENSE)**
 
 在电脑上选择文件、预览打印效果，或把一叠原稿扫描成一个 PDF。需要管理共享打印机时，还可以查看耗材、检查打印队列和切换打印机连接的 Wi-Fi。
 
-[打印机驱动分享信息](Printer_Driver.txt) · [使用说明](README_ZYY.txt) · [本地 HTML 帮助](LabPrinterWiFi_V1.5.1_Help.html) · [参与开发](CONTRIBUTING.md)
+[打印机驱动分享信息](Printer_Driver.txt) · [使用说明](README_ZYY.txt) · [本地 HTML 帮助](LabPrinterWiFi_V1.5.2_Help.html) · [参与开发](CONTRIBUTING.md)
 
 ## 开发初衷
 
@@ -45,10 +45,10 @@
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install "reportlab>=4.4,<5" "pillow>=12,<13"
 .\.venv\Scripts\python.exe build_print.py
-.\.venv\Scripts\python.exe HP_Printer_WiFi_V1_5_1.py
+.\.venv\Scripts\python.exe HP_Printer_WiFi_V1_5_2.py
 ```
 
-**生成单文件 EXE**，双击 [Build_EXE.bat](Build_EXE.bat)。脚本会建立独立构建环境、安装依赖并生成 `dist\LabPrinterWiFi_ZYY_V1.5.1.exe`。按 F1 查看本地帮助。项目只发布源码，Windows 驱动、Office 及其他第三方组件按各自条款使用。
+**生成单文件 EXE**，双击 [Build_EXE.bat](Build_EXE.bat)。脚本会建立独立构建环境、安装依赖并生成 `dist\LabPrinterWiFi_V1.5.2.exe`。按 F1 查看本地帮助。项目只发布源码，Windows 驱动、Office 及其他第三方组件按各自条款使用。
 
 ## 首次配置
 

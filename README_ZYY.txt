@@ -1,8 +1,8 @@
-实验室打印机助手 V1.5.1
-Powered by ZYY
+实验室打印机助手 V1.5.2
+Copyright (c) 2026 ZYY
 
 【本地使用帮助】
-在主窗口或文件打印窗口点击右上角“使用帮助”，也可以按 F1。帮助页内含目录、关键词搜索、打印预览对比和可放大的示例截图，离线可用。发布版内置 HTML，通常在打开帮助时将副本放入 %LOCALAPPDATA%\LabPrinterWiFi_OSS\Help。源码目录中的 LabPrinterWiFi_V1.5.1_Help.html 也可以单独打开。
+在主窗口或文件打印窗口点击右上角“使用帮助”，也可以按 F1。帮助页内含目录、关键词搜索、打印预览对比和可放大的示例截图，离线可用。发布版内置 HTML，通常在打开帮助时将副本放入 %LOCALAPPDATA%\LabPrinterWiFi_OSS\Help。源码目录中的 LabPrinterWiFi_V1.5.2_Help.html 也可以单独打开。
 
 【文件扫描】
 点击主窗口“文件扫描”，选择 Windows 已安装的扫描仪。无需操作打印机面板。首次默认 A4、彩色、300 dpi，选项以设备实际支持为准。
@@ -52,6 +52,6 @@ Powered by ZYY
 - 开源版不附带直连口令。请从“连接设置”进入“配置打印机”，按设备信息填写。设备管理使用 HTTP，只在可信网络操作，日志和截图需脱敏。
 
 【开发和验证】
-1. 使用 Windows 10/11 x64，带 Tk 9 的 Python（构建机为 Python 3.15.2）、.NET Framework 4.8 和 Windows 自带的 WinRT 元数据。解压全部文件到同一目录，运行 Build_EXE.bat，自动调用 build_print.py 编译 C# 组件并将其打入单文件 EXE。可执行文件为 dist\LabPrinterWiFi_ZYY_V1.5.1.exe。使用者不需安装 Python。
-2. 直接运行源码前请执行 python -m pip install "reportlab>=4.4,<5" "pillow>=12,<13" 和 python build_print.py，然后执行 python HP_Printer_WiFi_V1_5_1.py。使用成品 EXE 无需安装这些 Python 包。python -m unittest -q 运行离线回归测试，不连接打印机。EXE 加 --check-ui 仅使用内置图标验证隐藏窗口、图像预览与两页 PDF 生成，不连接打印机。
+1. 使用 Windows 10/11 x64，带 Tk 9 的 Python（构建机为 Python 3.15.2）、.NET Framework 4.8 和 Windows 自带的 WinRT 元数据。解压全部文件到同一目录，运行 Build_EXE.bat，自动调用 build_print.py 编译 C# 组件并将其打入单文件 EXE。可执行文件为 dist\LabPrinterWiFi_V1.5.2.exe。使用者不需安装 Python。
+2. 直接运行源码前请执行 python -m pip install "reportlab>=4.4,<5" "pillow>=12,<13" 和 python build_print.py，然后执行 python HP_Printer_WiFi_V1_5_2.py。使用成品 EXE 无需安装这些 Python 包。python -m unittest -q 运行离线回归测试，不连接打印机。EXE 加 --check-ui 仅使用内置图标验证隐藏窗口、图像预览与两页 PDF 生成，不连接打印机。
 3. 使用本机 HP 驱动和样例文件检查过五页 Excel 转换、高清预览、GDI 参数回读和本地页面渲染，也检查了 XPS 的任务设置。没有向实体打印机提交任务。实际出纸和装订方向请用少量页面核对。

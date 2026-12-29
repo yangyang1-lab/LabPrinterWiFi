@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 ZYY
 # SPDX-License-Identifier: AGPL-3.0-only
-"""HP M477fdw Windows WiFi 助手 V1.5.1，使用 Python 标准库与 Tk 9。
+"""HP M477fdw Windows WiFi 助手 V1.5.2，使用 Python 标准库与 Tk 9。
 仅授权设备。配置设备后才启用打印机直连。
 无线关联不等于 IP 可达或实际打印成功。
 """
@@ -85,7 +85,7 @@ def build_payload(ssid, password, mode):
     if not 1 <= len(ssid.encode("utf-8")) <= 32 or any(ord(c) < 32 or ord(c) == 127 for c in ssid):
         raise ValueError("SSID 必须为 1–32 个 UTF-8 字节且不含控制字符。")
     if not 8 <= len(password) <= 63 or any(not 32 <= ord(c) <= 126 for c in password):
-        raise ValueError("V1.5.1 仅支持 8–63 个可打印 ASCII 字符的 WPA/WPA2-Personal 密码。")
+        raise ValueError("V1.5.2 仅支持 8–63 个可打印 ASCII 字符的 WPA/WPA2-Personal 密码。")
     return PROFILE.format(mode=mode, ssid=ssid.encode("utf-8").hex().upper(),
                           password=password.encode("utf-8").hex().upper()).encode("utf-8")
 
@@ -134,7 +134,7 @@ def request(method, path, body=None):
 
 def check_http(code, expected):
     if code in (401, 403):
-        raise RuntimeError(f"HTTP {code}：设备要求认证或禁止访问，V1.5.1 不支持管理员认证。")
+        raise RuntimeError(f"HTTP {code}：设备要求认证或禁止访问，V1.5.2 不支持管理员认证。")
     if code not in expected:
         raise RuntimeError(f"HTTP {code}：响应不符合抓包结果，请检查 EWS 网页。")
 
@@ -2690,7 +2690,7 @@ import json
 import subprocess
 import ipaddress
 
-APP_VERSION = 'V1.5.1'
+APP_VERSION = 'V1.5.2'
 from ui_art import BG, CARD, INK, MUTED, LINE, BLUE, GREEN, AMBER, RED
 from printer_ui import Dashboard, auto_scroll
 
